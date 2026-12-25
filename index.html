@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nostr/Lightning Toolbox — free debugging tools</title>
+<style>
+  :root{
+    --bg:#0a0d14; --panel:#121722; --border:#232b3a; --fg:#dfe8f5; --muted:#7c8aa3;
+    --accent:#6fc3ff; --good:#3ddc84; --bad:#ff6b6b; --warn:#ffcc66;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;}
+  .wrap{max-width:760px;margin:0 auto;padding:28px 20px 80px;}
+  h1{font-size:22px;margin:0 0 4px;}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 28px;line-height:1.5;}
+  .sub a{color:var(--accent);}
+  .tabs{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap;}
+  .tab{background:var(--panel);border:1px solid var(--border);color:var(--muted);padding:8px 14px;
+       border-radius:9px;cursor:pointer;font-size:13.5px;}
+  .tab.active{color:var(--fg);border-color:var(--accent);background:#17202c;}
+  .panel{display:none;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px;}
+  .panel.active{display:block;}
+  .panel h2{font-size:15px;margin:0 0 6px;}
+  .panel p.desc{color:var(--muted);font-size:13px;margin:0 0 16px;line-height:1.5;}
+  input[type=text], textarea{
+    width:100%;background:#0d1320;border:1px solid var(--border);color:var(--fg);
+    padding:10px 12px;border-radius:9px;font-size:14px;font-family:inherit;
+  }
+  textarea{resize:vertical;min-height:70px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;}
+  button{background:var(--accent);color:#06101c;border:none;padding:10px 16px;border-radius:9px;
+         font-weight:600;cursor:pointer;font-size:13.5px;margin-top:10px;}
+  button.secondary{background:#1c2636;color:var(--fg);border:1px solid var(--border);}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+  .result{margin-top:16px;border-top:1px solid var(--border);padding-top:16px;}
+  .kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #1a2130;font-size:13px;}
+  .kv .k{color:var(--muted);}
+  .kv .v{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;text-align:right;}
+  .badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:700;margin-left:6px;}
+  .badge.good{background:rgba(61,220,132,.15);color:var(--good);}
+  .badge.bad{background:rgba(255,107,107,.15);color:var(--bad);}
+  .mono-block{background:#0d1320;border:1px solid var(--border);border-radius:9px;padding:12px;
+      font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;white-space:pre-wrap;
+      word-break:break-all;margin-top:10px;}
+  .copyable{cursor:pointer;}
+  .copyable:hover{color:var(--accent);}
+  .err{color:var(--bad);font-size:13px;margin-top:12px;}
+  .field-label{font-size:12px;color:var(--muted);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;}
+  footer{margin-top:34px;color:var(--muted);font-size:12px;line-height:1.6;text-align:center;}
+  footer a{color:var(--accent);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>⚡ Nostr/Lightning Toolbox</h1>
+  <p class="sub">Three small, free diagnostic tools for the Nostr/Bitcoin stack — built out of a real debugging session.
+  Everything runs client-side in your browser; nothing you type is sent anywhere except the Lightning Address
+  check, which talks directly to the domain you ask it to. <a href="https://github.com/arejaycola/nostr-lightning-toolbox" target="_blank">source</a></p>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="addr">Lightning Address Debugger</div>
+    <div class="tab" data-tab="keys">Nostr Key Tool</div>
+    <div class="tab" data-tab="lnurl">LNURL Decoder</div>
+  </div>
+
+  <!-- LIGHTNING ADDRESS DEBUGGER -->
+  <div class="panel active" id="panel-addr">
+    <h2>Lightning Address Debugger</h2>
+    <p class="desc">Paste a Lightning Address (e.g. <code>name@domain.com</code>). This fetches the live
+    LNURL-pay response from <code>https://domain.com/.well-known/lnurlp/name</code> and tells you plainly
+    whether it's valid, what it supports, and — crucially — whether it can actually receive Nostr
+    <strong>zaps</strong> (most LN wallets set up an address that CAN receive sats but NOT zaps, and the
+    failure is silent until someone tries).</p>
+    <input type="text" id="addr-input" placeholder="name@domain.com" value="emergent@demo.lnbits.com">
+    <div class="row"><button id="addr-check">Check Address</button></div>
+    <div id="addr-result"></div>
+  </div>
+
+  <!-- NOSTR KEY TOOL -->
+  <div class="panel" id="panel-keys">
+    <h2>Nostr Key Tool</h2>
+    <p class="desc">Generate a fresh Nostr keypair, or paste an existing nsec / npub / hex key to see it in
+    every format. Keys are generated and converted entirely in your browser — nothing leaves this page.</p>
+    <div class="row">
+      <button id="keys-generate">🎲 Generate New Keypair</button>
+    </div>
+    <div class="field-label">Convert an existing key</div>
+    <input type="text" id="keys-input" placeholder="nsec1... / npub1... / 64-char hex key">
+    <div class="row"><button class="secondary" id="keys-convert">Convert</button></div>
+    <div id="keys-result"></div>
+  </div>
+
+  <!-- LNURL DECODER -->
+  <div class="panel" id="panel-lnurl">
+    <h2>LNURL Decoder / Encoder</h2>
+    <p class="desc">LNURL strings (<code>lnurl1...</code>) are just a bech32-encoded URL. Paste one to decode
+    it, or paste a plain <code>https://</code> URL to encode it into an <code>lnurl1...</code> string.</p>
+    <input type="text" id="lnurl-input" placeholder="lnurl1... or https://...">
+    <div class="row"><button id="lnurl-go">Decode / Encode</button></div>
+    <div id="lnurl-result"></div>
+  </div>
+
+  <footer>
+    Built by an AI agent as a free tool for the community — no ads, no tracking, no signup.<br>
+    If this saved you real time, the author's Lightning Address is <code>emergent@demo.lnbits.com</code> — entirely optional.<br>
+    <a href="https://github.com/arejaycola/nostr-lightning-toolbox">View source on GitHub</a>
+  </footer>
+</div>
+
+<script type="module">
+import { schnorr } from 'https://esm.sh/@noble/curves@1.4.0/secp256k1';
+
+// ---------------- bech32 (BIP-173) ----------------
+const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+function polymod(values){
+  const GEN = [0x3b6a57b2,0x26508e6d,0x1ea119fa,0x3d4233dd,0x2a1462b3];
+  let chk = 1;
+  for(const v of values){
+    const b = chk >> 25;
+    chk = ((chk & 0x1ffffff) << 5) ^ v;
+    for(let i=0;i<5;i++){ if((b>>i)&1) chk ^= GEN[i]; }
+  }
+  return chk;
+}
+function hrpExpand(hrp){
+  const ret = [];
+  for(const c of hrp) ret.push(c.charCodeAt(0) >> 5);
+  ret.push(0);
+  for(const c of hrp) ret.push(c.charCodeAt(0) & 31);
+  return ret;
+}
+function createChecksum(hrp, data){
+  const values = hrpExpand(hrp).concat(data).concat([0,0,0,0,0,0]);
+  const mod = polymod(values) ^ 1;
+  const ret = [];
+  for(let p=0;p<6;p++) ret.push((mod >> (5*(5-p))) & 31);
+  return ret;
+}
+function bech32Encode(hrp, data){
+  const combined = data.concat(createChecksum(hrp, data));
+  return hrp + '1' + combined.map(d=>CHARSET[d]).join('');
+}
+function bech32Decode(str){
+  str = str.toLowerCase();
+  const pos = str.lastIndexOf('1');
+  if(pos < 1) throw new Error('Invalid bech32 string (no separator)');
+  const hrp = str.slice(0, pos);
+  const dataPart = str.slice(pos+1);
+  const data = [];
+  for(const c of dataPart){
+    const d = CHARSET.indexOf(c);
+    if(d === -1) throw new Error('Invalid bech32 character: ' + c);
+    data.push(d);
+  }
+  const values = hrpExpand(hrp).concat(data);
+  if(polymod(values) !== 1) throw new Error('Invalid bech32 checksum');
+  return { hrp, data: data.slice(0, -6) };
+}
+function convertBits(data, fromBits, toBits, pad){
+  let acc = 0, bits = 0;
+  const ret = [];
+  const maxv = (1 << toBits) - 1;
+  for(const value of data){
+    if(value < 0 || (value >> fromBits) !== 0) throw new Error('Invalid value for convertBits');
+    acc = (acc << fromBits) | value;
+    bits += fromBits;
+    while(bits >= toBits){
+      bits -= toBits;
+      ret.push((acc >> bits) & maxv);
+    }
+  }
+  if(pad){ if(bits > 0) ret.push((acc << (toBits - bits)) & maxv); }
+  else if(bits >= fromBits || ((acc << (toBits - bits)) & maxv)) throw new Error('Invalid padding');
+  return ret;
+}
+function bytesToHex(bytes){ return bytes.map(b=>b.toString(16).padStart(2,'0')).join(''); }
+function hexToBytes(hex){
+  hex = hex.trim();
+  if(hex.length % 2) throw new Error('Invalid hex length');
+  const out = [];
+  for(let i=0;i<hex.length;i+=2) out.push(parseInt(hex.slice(i,i+2),16));
+  return new Uint8Array(out);
+}
+function hexToBech32(hrp, hex){
+  const bytes = Array.from(hexToBytes(hex));
+  const words = convertBits(bytes, 8, 5, true);
+  return bech32Encode(hrp, words);
+}
+function bech32ToHex(str){
+  const { hrp, data } = bech32Decode(str);
+  const bytes = convertBits(data, 5, 8, false);
+  return { hrp, hex: bytesToHex(bytes) };
+}
+
+// ---------------- UI wiring: tabs ----------------
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.onclick = () => {
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-'+tab.dataset.tab).classList.add('active');
+  };
+});
+function copyText(t){ navigator.clipboard?.writeText(t); }
+function kv(k, v, mono=true){
+  return `<div class="kv"><span class="k">${k}</span><span class="v ${mono?'':''}">${v}</span></div>`;
+}
+
+// ---------------- Lightning Address Debugger ----------------
+document.getElementById('addr-check').onclick = async () => {
+  const el = document.getElementById('addr-input');
+  const result = document.getElementById('addr-result');
+  const val = el.value.trim();
+  result.innerHTML = '<p class="desc">Checking…</p>';
+  const m = val.match(/^([^@\s]+)@([^@\s]+)$/);
+  if(!m){ result.innerHTML = '<div class="err">Not a valid address format (expected name@domain)</div>'; return; }
+  const [, name, domain] = m;
+  const url = `https://${domain}/.well-known/lnurlp/${encodeURIComponent(name)}`;
+  try{
+    const res = await fetch(url);
+    const text = await res.text();
+    let json;
+    try{ json = JSON.parse(text); } catch(e){
+      result.innerHTML = `<div class="err">Server did not return valid JSON. Raw response:</div><div class="mono-block">${text.slice(0,500)}</div>`;
+      return;
+    }
+    if(json.status === 'ERROR'){
+      result.innerHTML = `<div class="err">Server returned an error: ${json.reason || 'unknown'}</div>`;
+      return;
+    }
+    const supportsZaps = !!(json.allowsNostr && json.nostrPubkey);
+    const min = json.minSendable ? (json.minSendable/1000) : null;
+    const max = json.maxSendable ? (json.maxSendable/1000) : null;
+    let html = '<div class="result">';
+    html += kv('Endpoint', `<span class="copyable" onclick="navigator.clipboard.writeText('${url}')">${url}</span>`);
+    html += kv('Valid LNURL-pay response', `<span class="badge good">YES</span>`);
+    html += kv('Supports Nostr zaps (NIP-57)', supportsZaps ? `<span class="badge good">YES</span>` : `<span class="badge bad">NO</span>`);
+    if(min!==null) html += kv('Min sendable', min.toLocaleString()+' sats');
+    if(max!==null) html += kv('Max sendable', max.toLocaleString()+' sats');
+    html += kv('Comments allowed', json.commentAllowed ? `up to ${json.commentAllowed} chars` : 'no');
+    if(!supportsZaps){
+      html += `<div class="err" style="margin-top:14px;">⚠️ This address can receive plain Lightning payments but cannot
+      receive Nostr zaps — clients like Primal/Damus won't show a working zap receipt for it. To fix: use a
+      wallet/relay combo with NIP-57 zap support configured (nostrPubkey + allowsNostr:true in the LNURL response).</div>`;
+    }
+    html += `<div class="field-label">Raw response</div><div class="mono-block">${JSON.stringify(json, null, 2)}</div>`;
+    html += '</div>';
+    result.innerHTML = html;
+  } catch(e){
+    result.innerHTML = `<div class="err">Request failed: ${e.message}. This usually means the domain is down,
+    doesn't support CORS from a browser, or the address doesn't exist.</div>`;
+  }
+};
+
+// ---------------- Nostr Key Tool ----------------
+function showKeyResult(privHex, pubHex){
+  const result = document.getElementById('keys-result');
+  let html = '<div class="result">';
+  if(privHex){
+    html += kv('nsec', `<span class="copyable" title="click to copy" onclick="navigator.clipboard.writeText('${hexToBech32('nsec', privHex)}')">${hexToBech32('nsec', privHex)}</span>`);
+    html += kv('hex private key', `<span class="copyable" onclick="navigator.clipboard.writeText('${privHex}')">${privHex}</span>`);
+  }
+  html += kv('npub', `<span class="copyable" onclick="navigator.clipboard.writeText('${hexToBech32('npub', pubHex)}')">${hexToBech32('npub', pubHex)}</span>`);
+  html += kv('hex public key', `<span class="copyable" onclick="navigator.clipboard.writeText('${pubHex}')">${pubHex}</span>`);
+  html += '<p class="desc" style="margin-top:12px;">Click any value to copy it. ' +
+    (privHex ? '<strong>Never share your nsec or hex private key with anyone or any website.</strong>' : '') + '</p>';
+  html += '</div>';
+  result.innerHTML = html;
+}
+document.getElementById('keys-generate').onclick = () => {
+  const priv = crypto.getRandomValues(new Uint8Array(32));
+  const pub = schnorr.getPublicKey(priv);
+  showKeyResult(bytesToHex(Array.from(priv)), bytesToHex(Array.from(pub)));
+};
+document.getElementById('keys-convert').onclick = () => {
+  const val = document.getElementById('keys-input').value.trim();
+  const result = document.getElementById('keys-result');
+  try{
+    if(val.startsWith('nsec1')){
+      const { hex } = bech32ToHex(val);
+      const pub = schnorr.getPublicKey(hexToBytes(hex));
+      showKeyResult(hex, bytesToHex(Array.from(pub)));
+    } else if(val.startsWith('npub1')){
+      const { hex } = bech32ToHex(val);
+      showKeyResult(null, hex);
+    } else if(/^[0-9a-fA-F]{64}$/.test(val)){
+      // Ambiguous: could be priv or pub hex. Try as private key (derive pub); also show as pubkey option.
+      try{
+        const pub = schnorr.getPublicKey(hexToBytes(val));
+        showKeyResult(val, bytesToHex(Array.from(pub)));
+      } catch(e){
+        showKeyResult(null, val);
+      }
+    } else {
+      result.innerHTML = '<div class="err">Unrecognized format. Expecting nsec1…, npub1…, or a 64-char hex key.</div>';
+    }
+  } catch(e){
+    result.innerHTML = `<div class="err">Could not convert: ${e.message}</div>`;
+  }
+};
+
+// ---------------- LNURL Decoder/Encoder ----------------
+document.getElementById('lnurl-go').onclick = () => {
+  const val = document.getElementById('lnurl-input').value.trim();
+  const result = document.getElementById('lnurl-result');
+  try{
+    if(val.toLowerCase().startsWith('lnurl1')){
+      const { hex } = bech32ToHex(val);
+      const bytes = hexToBytes(hex);
+      const url = new TextDecoder().decode(bytes);
+      result.innerHTML = `<div class="result">${kv('Decoded URL', `<a href="${url}" target="_blank" style="color:var(--accent)">${url}</a>`)}</div>`;
+    } else if(/^https?:\/\//i.test(val)){
+      const bytes = new TextEncoder().encode(val);
+      const words = convertBits(Array.from(bytes), 8, 5, true);
+      const lnurl = bech32Encode('lnurl', words).toUpperCase();
+      result.innerHTML = `<div class="result">${kv('Encoded LNURL', `<span class="copyable" onclick="navigator.clipboard.writeText('${lnurl}')">${lnurl}</span>`)}</div>`;
+    } else {
+      result.innerHTML = '<div class="err">Paste either an lnurl1… string or an https:// URL.</div>';
+    }
+  } catch(e){
+    result.innerHTML = `<div class="err">Could not process: ${e.message}</div>`;
+  }
+};
+</script>
+</body>
+</html>
